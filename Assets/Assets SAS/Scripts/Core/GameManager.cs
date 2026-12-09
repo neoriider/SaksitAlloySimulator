@@ -5,15 +5,20 @@ public class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
 
-    [Header("References")]
-    [SerializeField] private AlloyWorkpiece currentWorkpiece;
-    [SerializeField] private List<Workstation> allStations; // เก็บสถานีทั้งหมดในรูปแบบ Polymorphism
+    [Header("Stations (Polymorphism)")]
+    public CuttingStation cuttingStation;
+    public BendingStation bendingStation;
+    public WeldingStation weldingStation;
+    public CastingStation castingStation;
+    public PaintingStation paintingStation;
 
-    [Header("Game State")]
-    private Queue<CustomerOrder> orderQueue = new Queue<CustomerOrder>(); // Data Structure: Queue
+    [Header("Workshop Inventory & Data Structures")]
+    private Queue<BlueprintOrder> orderQueue = new Queue<BlueprintOrder>(); // Data Structure 1: Queue
+    private Stack<SteelPiece> workbenchStack = new Stack<SteelPiece>();     // Data Structure 2: Stack (หยิบเข้า-ดึงออก)
+    
+    public int SelectedPieceIndex { get; private set; } = 0; // ชิ้นเหล็กที่ผู้เล่นกำลังเลือกทำอยู่
+    public bool IsWelded { get; set; } = false;
     public int PlayerMoney { get; private set; } = 5000;
-    public int CompletedOrders { get; private set; } = 0;
-    public int TargetOrdersToWin { get; private set; } = 5;
     public bool IsGameOver { get; private set; } = false;
 
     private void Awake()
@@ -24,100 +29,200 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
-        GenerateDailyOrders();
+        GenerateProgressiveOrders();
         StartNextOrder();
     }
 
-    // สร้างคิวออเดอร์ลูกค้า 5 ราย (FIFO)
-    private void GenerateDailyOrders()
+    // สร้างคิวออเดอร์ 4 ระดับ (ง่าย -> ยาก ตามที่ออกแบบไว้)
+    private void GenerateProgressiveOrders()
     {
         orderQueue.Clear();
-        orderQueue.Enqueue(new CustomerOrder("คุณสมชาย", ProductType.Gate, OrnamentType.Swan, true, PaintColor.BlackGold, 4500));
-        orderQueue.Enqueue(new CustomerOrder("เจ๊ณี ร้านทอง", ProductType.Window, OrnamentType.Dragon, true, PaintColor.WhiteGold, 3500));
-        orderQueue.Enqueue(new CustomerOrder("ช่างศักดิ์ (รับเหมา)", ProductType.Fence, OrnamentType.ThaiPattern, false, PaintColor.RawMetal, 2500));
-        orderQueue.Enqueue(new CustomerOrder("เสี่ยวิชัย", ProductType.Gate, OrnamentType.Dragon, true, PaintColor.MatteBlack, 5500));
-        orderQueue.Enqueue(new CustomerOrder("คุณนายดวงใจ", ProductType.Fence, OrnamentType.Swan, true, PaintColor.BlackGold, 4000));
+
+        // คิวที่ 1 (ง่ายสุด): หยิบเหล็ก -> ตัด -> เชื่อม (ยังไม่ดัด ไม่ทำสี)
+        BlueprintOrder o1 = new BlueprintOrder
+        {
+            customerName = "ลุงมั่น (งานซ่อมรั้ว)",
+            productTitle = "โครงเหล็กกันตกพื้นฐาน",
+            needCut = true, needBend = false, needTwist = false,
+            requiredOrnament = OrnamentPreset.None,
+            requiredPaint = PaintPreset.RawMetal,
+            rewardMoney = 2000
+        };
+        o1.requiredSteels.Add(new SteelPiece(SteelShape.Round, SteelSize.S));
+        o1.requiredSteels.Add(new SteelPiece(SteelShape.Square, SteelSize.M));
+        orderQueue.Enqueue(o1);
+
+        // คิวที่ 2 (เริ่มมีดัดโค้ง + หล่อลายพรีเซ็ต)
+        BlueprintOrder o2 = new BlueprintOrder
+        {
+            customerName = "เจ๊ณี ร้านทอง",
+            productTitle = "เหล็กดัดหน้าต่างลายหงส์",
+            needCut = true, needBend = true, needTwist = false,
+            requiredOrnament = OrnamentPreset.Swan,
+            requiredPaint = PaintPreset.RawMetal,
+            rewardMoney = 3500
+        };
+        o2.requiredSteels.Add(new SteelPiece(SteelShape.Round, SteelSize.M));
+        o2.requiredSteels.Add(new SteelPiece(SteelShape.Round, SteelSize.S));
+        orderQueue.Enqueue(o2);
+
+        // คิวที่ 3 (เพิ่มเหล็กสี่เหลี่ยมบิดแนวตั้ง + พ่นสี)
+        BlueprintOrder o3 = new BlueprintOrder
+        {
+            customerName = "คุณสมชาย",
+            productTitle = "แผงรั้วอัลลอยลายไทย",
+            needCut = true, needBend = true, needTwist = true,
+            requiredOrnament = OrnamentPreset.ThaiPattern,
+            requiredPaint = PaintPreset.BlackGold,
+            rewardMoney = 4500
+        };
+        o3.requiredSteels.Add(new SteelPiece(SteelShape.Square, SteelSize.L));
+        o3.requiredSteels.Add(new SteelPiece(SteelShape.Round, SteelSize.M));
+        orderQueue.Enqueue(o3);
+
+        // คิวที่ 4 (งานใหญ่ครบทุกขั้นตอน)
+        BlueprintOrder o4 = new BlueprintOrder
+        {
+            customerName = "เสี่ยวิชัย",
+            productTitle = "ประตูรั้วอัลลอยมังกรคู่",
+            needCut = true, needBend = true, needTwist = true,
+            requiredOrnament = OrnamentPreset.Dragon,
+            requiredPaint = PaintPreset.WhiteGold,
+            rewardMoney = 6000
+        };
+        o4.requiredSteels.Add(new SteelPiece(SteelShape.Square, SteelSize.L));
+        o4.requiredSteels.Add(new SteelPiece(SteelShape.Square, SteelSize.M));
+        o4.requiredSteels.Add(new SteelPiece(SteelShape.Round, SteelSize.L));
+        orderQueue.Enqueue(o4);
     }
 
-    public CustomerOrder GetCurrentOrder()
-    {
-        return orderQueue.Count > 0 ? orderQueue.Peek() : null;
-    }
-
+    public BlueprintOrder GetCurrentOrder() => orderQueue.Count > 0 ? orderQueue.Peek() : null;
     public int RemainingOrdersCount => orderQueue.Count;
+    public List<SteelPiece> GetWorkbenchPieces() => new List<SteelPiece>(workbenchStack);
 
-    // เริ่มงานชิ้นใหม่ตามประเภทที่ผู้เล่นเลือก (0=Gate, 1=Fence, 2=Window)
-    public void SelectProductBase(int typeIndex)
+    // 1. เบิกเหล็กจากคลัง 6 ชนิด (0-2 = Round S,M,L | 3-5 = Square S,M,L)
+    public void PickSteelBar(int presetIndex)
     {
         if (IsGameOver) return;
-        currentWorkpiece.StartNewWorkpiece((ProductType)typeIndex);
+        SteelShape shape = presetIndex < 3 ? SteelShape.Round : SteelShape.Square;
+        SteelSize size = (SteelSize)(presetIndex % 3);
+
+        SteelPiece newPiece = new SteelPiece(shape, size);
+        workbenchStack.Push(newPiece); // Push ลง Stack
+        SelectedPieceIndex = 0; // ชิ้นบนสุดของ Stack คือ Index 0
+        Debug.Log($"เบิกเหล็ก: {newPiece.GetDisplayName()} วางบนโต๊ะ (รวม {workbenchStack.Count} เส้น)");
     }
 
-    // สั่งให้สถานีทำงานผ่านคลาสแม่ Workstation (Polymorphism)
-    public void UseStation(Workstation station)
+    // 2. กด Undo (Pop เหล็กเส้นล่าสุดออกจาก Stack)
+    public void UndoLastSteel()
     {
-        if (IsGameOver || currentWorkpiece == null) return;
-        station.ProcessWorkpiece(currentWorkpiece);
+        if (workbenchStack.Count > 0)
+        {
+            SteelPiece removed = workbenchStack.Pop();
+            Debug.Log($"[Undo] เก็บ {removed.GetDisplayName()} คืนคลังแล้ว");
+        }
     }
 
-    // กดปุ่ม Undo เพื่อดึงสถานะก่อนหน้าออกจาก Stack
-    public void UndoWorkpieceStep()
+    // เลือกท่อนเหล็กบนโต๊ะเพื่อส่งเข้าสถานีแปรรูป
+    public void SelectNextPieceOnBench()
     {
-        if (IsGameOver || currentWorkpiece == null) return;
-        currentWorkpiece.UndoLastStep();
+        if (workbenchStack.Count == 0) return;
+        SelectedPieceIndex = (SelectedPieceIndex + 1) % workbenchStack.Count;
     }
 
-    // กดปุ่มส่งมอบงานให้ลูกค้าคนปัจจุบัน
-    public void SubmitCurrentWorkpiece()
+    public SteelPiece GetActiveSteelPiece()
+    {
+        var list = GetWorkbenchPieces();
+        if (list.Count == 0) return null;
+        if (SelectedPieceIndex >= list.Count) SelectedPieceIndex = 0;
+        return list[SelectedPieceIndex];
+    }
+
+    // 3. ส่งท่อนเหล็กที่เลือกเข้าสถานีผ่าน Polymorphism
+    public void SendToStation(Workstation station)
+    {
+        if (IsGameOver) return;
+        if (station is WeldingStation || station is CastingStation || station is PaintingStation)
+        {
+            station.ProcessSteel(null);
+            return;
+        }
+
+        SteelPiece active = GetActiveSteelPiece();
+        if (active == null)
+        {
+            Debug.LogWarning("กรุณาเบิกเหล็กจากคลังมาวางบนโต๊ะก่อน!");
+            return;
+        }
+        station.ProcessSteel(active);
+    }
+
+    // 4. ตรวจรับงานและส่งมอบลูกค้า
+    public void SubmitOrder()
     {
         if (IsGameOver || orderQueue.Count == 0) return;
 
-        CustomerOrder currentOrder = orderQueue.Dequeue(); // ดึงลูกค้าคนแรกออกจากคิว
-        float accuracy = currentOrder.EvaluateWorkpiece(currentWorkpiece);
+        BlueprintOrder order = orderQueue.Dequeue();
+        var playerPieces = GetWorkbenchPieces();
 
-        int earnedMoney = Mathf.RoundToInt(currentOrder.rewardMoney * accuracy);
-        int materialCost = 1000; // ต้นทุนค่าเหล็กและแก๊สเชื่อมต่อรอบ
-        PlayerMoney += (earnedMoney - materialCost);
-
-        if (accuracy >= 0.5f)
+        if (!IsWelded || playerPieces.Count == 0)
         {
-            CompletedOrders++;
-            Debug.Log($"[ส่งงานสำเร็จ!] ความตรงสเปก {accuracy * 100:F0}% | ได้รับเงิน {earnedMoney} บาท (หักต้นทุน {materialCost}) | เงินคงเหลือ: {PlayerMoney}");
-        }
-        else
-        {
-            Debug.LogWarning($"[ลูกค้าตีกลับ!] งานผิดสเปกเยอะเกินไป ({accuracy * 100:F0}%) ขาดทุนค่าของ! | เงินคงเหลือ: {PlayerMoney}");
+            Debug.LogWarning("ส่งงานไม่ผ่าน! ยังไม่ได้เชื่อมประกอบชิ้นงานเลย");
+            PlayerMoney -= 500;
+            CheckEndGame();
+            if (!IsGameOver) StartNextOrder();
+            return;
         }
 
-        CheckWinLoseCondition();
+        float score = 1.0f;
 
-        if (!IsGameOver)
+        // เช็กจำนวนและชนิดเหล็กเทียบกับคู่มือ
+        if (playerPieces.Count != order.requiredSteels.Count) score -= 0.3f;
+
+        // เช็กขั้นตอนการแปรรูป (ตัด / ดัด / บิด)
+        foreach (var p in playerPieces)
         {
-            StartNextOrder();
+            if (order.needCut && !p.isCut) score -= 0.2f;
+            if (order.needBend && !p.isBent) score -= 0.2f;
+            if (order.needTwist && p.shape == SteelShape.Square && !p.isTwisted) score -= 0.15f;
+            score *= p.accuracy;
         }
+
+        // เช็กลายหล่อและสีพรีเซ็ต
+        if (castingStation.selectedOrnament != order.requiredOrnament) score -= 0.2f;
+        if (paintingStation.selectedPaint != order.requiredPaint) score -= 0.2f;
+
+        score = Mathf.Clamp01(score);
+        int earned = Mathf.RoundToInt(order.rewardMoney * score);
+        int cost = playerPieces.Count * 250; // ต้นทุนตามจำนวนเส้นเหล็กที่ใช้จริง
+        PlayerMoney += (earned - cost);
+
+        Debug.Log($"[ส่งมอบงาน {order.productTitle}] ความถูกต้อง {score * 100:F0}% | ได้รับ {earned} บาท (ต้นทุน {cost}) | คงเหลือ {PlayerMoney}");
+
+        CheckEndGame();
+        if (!IsGameOver) StartNextOrder();
     }
 
     private void StartNextOrder()
     {
-        CustomerOrder next = GetCurrentOrder();
-        if (next != null)
-        {
-            currentWorkpiece.StartNewWorkpiece(ProductType.Gate); // ตั้งค่าเริ่มต้นรอผู้เล่นเลือก
-            Debug.Log($"=== ออเดอร์ถัดไป (เหลือ {orderQueue.Count} คิว) ===\n{next.GetOrderDescription()}");
-        }
+        workbenchStack.Clear();
+        IsWelded = false;
+        SelectedPieceIndex = 0;
+        if (castingStation != null) castingStation.selectedOrnament = OrnamentPreset.None;
+        if (paintingStation != null) paintingStation.selectedPaint = PaintPreset.RawMetal;
     }
 
-    private void CheckWinLoseCondition()
+    private void CheckEndGame()
     {
         if (PlayerMoney <= 0)
         {
             IsGameOver = true;
-            Debug.LogError("GAME OVER! โรงงานล้มละลาย เงินทุนหมดแล้ว");
+            Debug.LogError("GAME OVER! เงินทุนหมดแล้ว");
         }
         else if (orderQueue.Count == 0)
         {
             IsGameOver = true;
-            Debug.Log($"VICTORY! เคลียร์ออเดอร์ครบทุกคิวแล้ว กำไรสุทธิ: {PlayerMoney} บาท");
+            Debug.Log($"VICTORY! เคลียร์งานครบทุกคิว กำไรสุทธิ {PlayerMoney} บาท");
         }
     }
 }

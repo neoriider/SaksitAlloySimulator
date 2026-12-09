@@ -3,72 +3,70 @@ using UnityEngine.UI;
 
 public class WorkshopUIController : MonoBehaviour
 {
-    [Header("Core References")]
-    [SerializeField] private GameManager gameManager;
-    [SerializeField] private AlloyWorkpiece currentWorkpiece;
-
     [Header("Text Displays (Legacy UI Text)")]
-    [SerializeField] private Text moneyAndQueueText;
-    [SerializeField] private Text orderDetailsText;
-    [SerializeField] private Text workpieceStatusText;
-    [SerializeField] private Text feedbackMessageText;
-
-    [Header("Visual Representation (Optional)")]
-    [SerializeField] private Image workpiecePreviewImage;
+    [SerializeField] private Text moneyAndQueueText;   // แสดงเงินทุนและจำนวนคิว
+    [SerializeField] private Text blueprintManualText; // สมุดคู่มือแบบแปลนของออเดอร์ปัจจุบัน
+    [SerializeField] private Text workbenchStatusText; // รายการเหล็กที่เบิกมาวางบนโต๊ะ
 
     private void Update()
     {
-        UpdateHUD();
+        if (GameManager.Instance == null) return;
+        UpdateTopBar();
+        UpdateBlueprintManual();
+        UpdateWorkbenchStatus();
     }
 
-    private void UpdateHUD()
+    private void UpdateTopBar()
     {
-        if (gameManager == null || currentWorkpiece == null) return;
+        if (moneyAndQueueText == null) return;
+        int money = GameManager.Instance.PlayerMoney;
+        int queueCount = GameManager.Instance.RemainingOrdersCount;
 
-        // 1. แสดงเงินและจำนวนคิวที่เหลือ (Queue)
-        moneyAndQueueText.text = $"เงินทุนร้าน: {gameManager.PlayerMoney:N0} บาท  |  คิวลูกค้าที่เหลือ: {gameManager.RemainingOrdersCount} คิว";
-
-        // 2. แสดงใบสั่งงานลูกค้าคนปัจจุบัน
-        CustomerOrder currentOrder = gameManager.GetCurrentOrder();
-        if (gameManager.IsGameOver)
+        if (GameManager.Instance.IsGameOver)
         {
-            orderDetailsText.text = gameManager.PlayerMoney > 0
-                ? "ยินดีด้วย! คุณเคลียร์ออเดอร์ทั้งหมดสำเร็จแล้ว!"
-                : "GAME OVER! โรงงานขาดทุนจนเงินหมด";
+            string endMsg = money > 0 ? $"จบเกม! กำไรสุทธิ {money:N0} บาท" : "GAME OVER! เงินทุนหมด";
+            moneyAndQueueText.text = endMsg;
         }
-        else if (currentOrder != null)
+        else
         {
-            orderDetailsText.text = currentOrder.GetOrderDescription();
-        }
-
-        // 3. แสดงสถานะชิ้นงานปัจจุบันบนโต๊ะช่าง
-        string typeStr = currentWorkpiece.CurrentType.ToString();
-        string ornamentStr = currentWorkpiece.IsCast ? currentWorkpiece.CurrentOrnament.ToString() : "ยังไม่หล่อ";
-        string stepCut = currentWorkpiece.IsCut ? "[ตัดแล้ว]" : "[รอตัด]";
-        string stepBend = currentWorkpiece.IsBent ? "[ดัดแล้ว]" : "[รอดัด]";
-        string stepWeld = currentWorkpiece.IsWelded ? "[เชื่อมแล้ว]" : "[รอเชื่อม]";
-        string stepPaint = currentWorkpiece.IsPainted ? $"[พ่นสี {currentWorkpiece.CurrentColor}]" : "[เหล็กดิบ]";
-
-        workpieceStatusText.text =
-            $"ชิ้นงานบนโต๊ะ: {typeStr} | ลายหล่อ: {ornamentStr}\n" +
-            $"สถานะ: {stepCut} -> {stepBend} -> {stepWeld} -> {stepPaint}\n" +
-            $"ความแม่นยำงานช่าง: {currentWorkpiece.QualityScore:F0}%";
-
-        // เปลี่ยนสีรูปภาพตัวอย่างชิ้นงานตามสีที่พ่น (ถ้าใส่ Image ไว้)
-        if (workpiecePreviewImage != null)
-        {
-            workpiecePreviewImage.color = GetColorFromEnum(currentWorkpiece.CurrentColor);
+            moneyAndQueueText.text = $"เงินทุนร้าน: {money:N0} บาท  |  คิวลูกค้าที่รอ: {queueCount} คิว";
         }
     }
 
-    private Color GetColorFromEnum(PaintColor paint)
+    private void UpdateBlueprintManual()
     {
-        switch (paint)
+        if (blueprintManualText == null) return;
+        BlueprintOrder current = GameManager.Instance.GetCurrentOrder();
+        blueprintManualText.text = current != null 
+            ? current.GetManualText() 
+            : "เคลียร์ใบสั่งงานครบทุกคิวแล้ว!";
+    }
+
+    private void UpdateWorkbenchStatus()
+    {
+        if (workbenchStatusText == null) return;
+        var pieces = GameManager.Instance.GetWorkbenchPieces();
+
+        if (pieces.Count == 0)
         {
-            case PaintColor.MatteBlack: return new Color(0.2f, 0.2f, 0.2f);
-            case PaintColor.BlackGold: return new Color(0.85f, 0.65f, 0.13f); // สีทองเข้ม
-            case PaintColor.WhiteGold: return new Color(0.95f, 0.92f, 0.8f);  // สีขาวครีมทอง
-            default: return Color.gray; // เหล็กดิบ
+            workbenchStatusText.text = "โต๊ะช่างว่างเปล่า (กดเบิกเหล็กจากคลังด้านล่างตามคู่มือ)";
+            return;
         }
+
+        string status = $"<b>เหล็กบนโต๊ะช่าง ({pieces.Count} เส้น):</b>\n";
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            var p = pieces[i];
+            string pointer = (i == GameManager.Instance.SelectedPieceIndex) ? "▶ [กำลังเลือก] " : "   ";
+            string tags = "";
+            if (p.isCut) tags += "[ตัดแล้ว] ";
+            if (p.isBent) tags += "[ดัดแล้ว] ";
+            if (p.isTwisted) tags += "[บิดแนวตั้ง] ";
+
+            status += $"{pointer}{p.GetDisplayName()} {tags}\n";
+        }
+
+        status += $"\nสถานะการเชื่อมประกอบ: {(GameManager.Instance.IsWelded ? "<color=green>เชื่อมสำเร็จ</color>" : "ยังไม่เชื่อม")}";
+        workbenchStatusText.text = status;
     }
 }
