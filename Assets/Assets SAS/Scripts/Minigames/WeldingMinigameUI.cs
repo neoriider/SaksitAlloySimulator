@@ -1,33 +1,48 @@
 using UnityEngine;
-using UnityEngine.UI;
+using System.Collections;
 
 public class WeldingMinigameUI : MonoBehaviour
 {
-    [SerializeField] private Toggle[] jigsawPartToggles; // ช่องวางชิ้นส่วนตามเงา 3 จุด
-    [SerializeField] private WeldingStation weldingStation;
+    [Header("System References")]
+    public PageManager pageManager;
+
+    [Header("Jigsaw Pieces (ชิ้นส่วนที่ต้องลากแปะ 3 ชิ้น)")]
+    public DraggableJigsawPiece[] pieces;
+
+    private bool isWeldingDone = false;
 
     private void OnEnable()
     {
-        foreach (var t in jigsawPartToggles)
+        isWeldingDone = false;
+        foreach (var piece in pieces)
         {
-            if (t != null) t.isOn = false;
+            if (piece != null)
+            {
+                piece.onSnapped = CheckAllSnapped;
+            }
         }
     }
 
-    // ผูกกับปุ่ม "จุดไฟเชื่อมประกอบ!"
-    public void ConfirmWeld()
+    private void CheckAllSnapped()
     {
-        foreach (var t in jigsawPartToggles)
+        if (isWeldingDone) return;
+
+        foreach (var piece in pieces)
         {
-            if (t != null && !t.isOn)
-            {
-                Debug.LogWarning("กรุณาวางชิ้นส่วนลงในเงาจิ๊กซอว์ให้ครบทุกจุดก่อนเชื่อม!");
-                return;
-            }
+            if (piece != null && !piece.isSnapped) return;
         }
 
-        GameManager.Instance.IsWelded = true;
-        weldingStation.OpenStationPanel(false);
-        Debug.Log("[โต๊ะเชื่อม] เชื่อมประกอบตามเงาสำเร็จ!");
+        // ถ้าแปะครบทุกชิ้นแล้ว
+        isWeldingDone = true;
+        StartCoroutine(GoToPage5());
+    }
+
+    private IEnumerator GoToPage5()
+    {
+        yield return new WaitForSeconds(0.6f);
+        if (pageManager != null)
+        {
+            pageManager.SendMessage("ShowPage", 5, SendMessageOptions.DontRequireReceiver);
+        }
     }
 }
